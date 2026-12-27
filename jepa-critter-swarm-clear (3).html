@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JEPA Critter Swarm Lab — 5 Interactive Worlds</title>
+    <!-- Tailwind CSS for clean, minimal, responsive HUD -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Nunito for a friendly, toy-lab aesthetic -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Nunito', sans-serif;
+            background: #e0f2fe;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            display: block;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            background: rgba(15, 23, 42, 0.14);
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 999px;
+            background: #0ea5e9;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+            cursor: pointer;
+        }
+        .soft-transition {
+            transition: opacity 0.22s ease, transform 0.22s ease;
+        }
+        .panel-hidden {
+            opacity: 0;
+            transform: translateY(10px) scale(0.97);
+            pointer-events: none;
+        }
+        .panel-visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* --- Clear-learning HUD (v2) --- */
+        #learn-panel {
+            box-sizing: border-box;
+            position: fixed; top: 64px; left: 12px; z-index: 15;
+            width: 308px; max-width: calc(100vw - 24px);
+            background: rgba(255,255,255,0.92); backdrop-filter: blur(10px);
+            border: 2px solid rgba(125,211,252,0.8); border-radius: 20px;
+            padding: 12px 14px; box-shadow: 0 14px 36px rgba(15,23,42,0.18);
+            color: #1e293b;
+        }
+        #mission-title { font-size: 17px; font-weight: 900; line-height: 1.15; padding-right: 92px; }
+        #btn-panel-toggle {
+            position: absolute; top: 10px; right: 10px; height: 28px; padding: 0 12px;
+            border-radius: 999px; border: 1px solid #bae6fd; background: #f0f9ff;
+            color: #0369a1; font-family: inherit; font-size: 12px; font-weight: 900;
+            line-height: 1; cursor: pointer;
+        }
+        #btn-panel-toggle:hover { background: #e0f2fe; }
+        /* Default view is quiet: goal + values only. Explanation waits for a click. */
+        #learn-panel.collapsed #mission-how,
+        #learn-panel.collapsed #spark-caption,
+        #learn-panel.collapsed #legend-row,
+        #learn-panel.collapsed #meter-sub { display: none; }
+        #btn-narrator {
+            position: fixed; bottom: 20px; left: 12px; z-index: 20; cursor: pointer;
+            padding: 8px 14px; border-radius: 999px; border: 2px solid #fff;
+            background: rgba(255,255,255,0.9); color: #334155; font-family: inherit;
+            font-size: 12.5px; font-weight: 900; box-shadow: 0 8px 20px rgba(15,23,42,0.18);
+        }
+        #btn-narrator.on { background: #0f172a; color: #f8fafc; }
+        @media (max-width: 640px) { #btn-narrator { bottom: 84px; } }
+        #mission-goal { font-size: 13px; font-weight: 800; color: #0369a1; margin-top: 2px; line-height: 1.35; }
+        #mission-how { font-size: 12px; font-weight: 700; color: #475569; margin-top: 5px; line-height: 1.45; }
+        #mission-how b { color: #0f172a; }
+        .values-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 9px; }
+        .value-box { background: rgba(241,245,249,0.95); border: 1px solid #e2e8f0; border-radius: 12px; padding: 6px 8px; }
+        .value-label { font-size: 9px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; }
+        .value-num { font-size: 19px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .value-sub { font-size: 10px; font-weight: 800; color: #64748b; font-variant-numeric: tabular-nums; }
+        #sparkline { width: 100%; height: 46px; display: block; margin-top: 8px; background: rgba(248,250,252,0.9); border: 1px solid #e2e8f0; border-radius: 12px; }
+        #legend-row { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 10.5px; font-weight: 800; color: #475569; }
+        .legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 999px; margin-right: 3px; vertical-align: -1px; }
+        #btn-reveal {
+            display: none; margin-top: 9px; width: 100%; cursor: pointer;
+            padding: 8px 12px; border-radius: 999px; border: 2px solid #fff;
+            background: #0ea5e9; color: #fff; font-family: inherit;
+            font-size: 13px; font-weight: 900; box-shadow: 0 6px 16px rgba(14,165,233,0.4);
+        }
+        #btn-reveal:active { transform: scale(0.98); }
+        #narrator {
+            position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%); z-index: 14;
+            width: max-content; max-width: min(680px, calc(100vw - 24px));
+            background: rgba(15,23,42,0.86); color: #f8fafc; backdrop-filter: blur(8px);
+            border-radius: 999px; padding: 8px 18px; text-align: center;
+            font-size: 13.5px; font-weight: 800; line-height: 1.35;
+            box-shadow: 0 10px 28px rgba(15,23,42,0.35); pointer-events: none;
+        }
+        .scene-label {
+            position: fixed; z-index: 12; pointer-events: none;
+            transform: translate(-50%, -130%); white-space: nowrap;
+            background: rgba(255,255,255,0.94); border: 1.5px solid #f59e0b;
+            color: #92400e; border-radius: 999px; padding: 2px 9px;
+            font-size: 11px; font-weight: 900; box-shadow: 0 4px 12px rgba(15,23,42,0.2);
+        }
+        #fog-label { border-color: #0ea5e9; color: #075985; }
+        @media (max-width: 640px) {
+            #learn-panel { top: 58px; left: 8px; width: min(258px, calc(100vw - 16px)); padding: 10px 11px; max-height: 44vh; overflow-y: auto; }
+            #legend-row { display: none; }
+            #sparkline { height: 34px; }
+            #mission-title { font-size: 15px; }
+            #mission-how { font-size: 11px; }
+            .value-num { font-size: 16px; }
+            #narrator { bottom: 152px; font-size: 11.5px; padding: 7px 13px; border-radius: 18px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D Viewport -->
+    <div id="canvas-container"></div>
+
+    <!-- Top Minimal 5-Tab Switcher -->
+    <div class="fixed top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1rem)]">
+        <div class="flex items-center gap-1 bg-white/85 backdrop-blur-md border border-white/80 rounded-full p-1 shadow-lg overflow-x-auto no-scrollbar">
+            <button data-sim="dodge" class="sim-tab px-2.5 py-1.5 sm:px-3.5 rounded-full text-xs font-extrabold transition flex items-center gap-1 whitespace-nowrap bg-sky-500 text-white shadow-sm">
+                <span>🫧</span><span>Dodge Balls</span>
+            </button>
+            <button data-sim="fog" class="sim-tab px-2.5 py-1.5 sm:px-3.5 rounded-full text-xs font-extrabold transition flex items-center gap-1 whitespace-nowrap text-slate-600 hover:bg-white/80">
+                <span>🌫️</span><span>Guess in Fog</span>
+            </button>
+            <button data-sim="hive" class="sim-tab px-2.5 py-1.5 sm:px-3.5 rounded-full text-xs font-extrabold transition flex items-center gap-1 whitespace-nowrap text-slate-600 hover:bg-white/80">
+                <span>💎</span><span>Share Brains</span>
+            </button>
+            <button data-sim="reward" class="sim-tab px-2.5 py-1.5 sm:px-3.5 rounded-full text-xs font-extrabold transition flex items-center gap-1 whitespace-nowrap text-slate-600 hover:bg-white/80">
+                <span>🍪</span><span>Cookies vs Curiosity</span>
+            </button>
+            <button data-sim="collapse" class="sim-tab px-2.5 py-1.5 sm:px-3.5 rounded-full text-xs font-extrabold transition flex items-center gap-1 whitespace-nowrap text-slate-600 hover:bg-white/80">
+                <span>🛡️</span><span>Lazy Cheat</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Mission + live learning values: what is happening, what the score means -->
+    <div id="learn-panel" class="collapsed">
+        <button id="btn-panel-toggle" title="Show the explanation" aria-label="Show or hide explanation">Explain +</button>
+        <div id="mission-title">Dodge Balls</div>
+        <div id="mission-goal">Goal: don't get hit by the balls.</div>
+        <div class="value-sub" style="margin-top:2px">Tip: click any critter to follow it ★</div>
+        <p id="mission-how"></p>
+        <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mt-2.5 mb-1">
+            <span id="meter-title">Surprise / Error</span>
+            <span><span id="error-label" class="text-rose-500">High</span> · lower is better ↓</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
+            <div id="energy-bar" class="h-full rounded-full transition-all duration-150 bg-rose-500" style="width: 85%;"></div>
+        </div>
+        <div id="meter-sub" class="text-[10px] font-bold text-slate-500 mt-1 truncate">Self-supervised learning</div>
+        <div class="values-grid">
+            <div class="value-box"><div class="value-label">Error now</div><div class="value-num" id="val-error">–</div><div class="value-sub" id="val-error-start">started –</div></div>
+            <div class="value-box"><div class="value-label">Accuracy</div><div class="value-num" id="val-accuracy">–</div><div class="value-sub">guess quality</div></div>
+            <div class="value-box"><div class="value-label" id="val-extra-label">Samples</div><div class="value-num" id="val-extra">–</div><div class="value-sub" id="val-samples">0 updates</div></div>
+        </div>
+        <canvas id="sparkline" width="560" height="92"></canvas>
+        <div class="value-sub" id="spark-caption" style="margin-top:3px">Learning curve: error over time — going down = learning 📉</div>
+        <div id="legend-row">
+            <span><span class="legend-dot" style="background:#f43f5e"></span>very surprised</span>
+            <span><span class="legend-dot" style="background:#f59e0b"></span>learning</span>
+            <span><span class="legend-dot" style="background:#10b981"></span>calm / accurate</span>
+            <span>◇ wire bubble = guess</span>
+            <span>● solid = real thing</span>
+            <span>★ ring = follow this one</span>
+        </div>
+        <button id="btn-reveal">👁 Reveal the hidden orb</button>
+    </div>
+
+    <!-- Live caption: off by default, one plain sentence when the viewer asks -->
+    <div id="narrator" style="display:none">Watch the ★ critter: its wire bubble is its guess.</div>
+    <button id="btn-narrator" title="Show a live caption explaining what is happening">💬 Caption</button>
+    <div id="hero-label" class="scene-label">★ follow this one</div>
+    <div id="fog-label" class="scene-label" style="display:none">average guess</div>
+
+    <!-- Guided Tour Trigger Pill (Bottom-Left) -->
+    <div class="fixed bottom-20 right-3 sm:bottom-4 sm:right-4 z-20">
+        <button id="btn-guide-toggle" class="px-3.5 py-2 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-900 font-extrabold text-xs sm:text-sm shadow-lg border-2 border-white flex items-center gap-1.5 transition">
+            <span>📖</span>
+            <span id="guide-pill-text">Guide (1/4) • Next →</span>
+        </button>
+    </div>
+
+    <!-- Guided "Next → Next → Next" Tour Card (Per Simulation) -->
+    <div id="guide-card" class="soft-transition panel-hidden fixed bottom-32 right-3 sm:bottom-16 sm:right-4 z-30 w-[calc(100%-1.5rem)] max-w-sm bg-white/95 backdrop-blur-md border-2 border-sky-200 rounded-3xl p-4 shadow-2xl">
+        <div class="flex items-start justify-between gap-2 mb-1.5">
+            <div>
+                <div class="flex items-center gap-1.5">
+                    <span id="guide-step-badge" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[10px] font-black uppercase tracking-wider">Step 1 of 4</span>
+                    <span id="guide-sim-badge" class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Dodge Swarm</span>
+                </div>
+                <h3 id="guide-title" class="text-base font-black text-slate-800 leading-tight mt-1">What are they doing?</h3>
+            </div>
+            <button id="btn-guide-close" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 font-black text-sm flex items-center justify-center shrink-0" aria-label="Close guide">×</button>
+        </div>
+
+        <p id="guide-body" class="text-xs sm:text-sm font-bold text-slate-600 leading-relaxed"></p>
+
+        <!-- Clickable Plain-English Term Badges -->
+        <div id="guide-terms" class="flex flex-wrap gap-1.5 mt-2.5"></div>
+
+        <!-- Inline Glossary Popup when a term badge is clicked -->
+        <div id="term-def-box" class="hidden mt-2 p-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 leading-snug"></div>
+
+        <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100">
+            <button id="btn-guide-prev" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold text-xs transition disabled:opacity-40">← Back</button>
+            <div id="guide-dots" class="flex items-center gap-1.5"></div>
+            <button id="btn-guide-next" class="px-3.5 py-1 rounded-full bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs shadow-sm transition">Next →</button>
+        </div>
+    </div>
+
+    <!-- Click-to-Inspect Floating Bubble (Appears when clicking 3D objects) -->
+    <div id="explain-toast" class="soft-transition panel-hidden fixed top-28 sm:top-16 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-md bg-white/95 backdrop-blur-md border-2 border-emerald-200 rounded-2xl px-3.5 py-2.5 shadow-xl flex items-start gap-2.5">
+        <span id="explain-icon" class="text-xl leading-none mt-0.5 shrink-0">💡</span>
+        <div class="flex-1 min-w-0">
+            <div id="explain-title" class="text-[11px] font-black uppercase tracking-wider text-emerald-600">Inspect</div>
+            <p id="explain-body" class="text-xs sm:text-sm font-bold text-slate-700 leading-snug mt-0.5"></p>
+        </div>
+        <button id="explain-close" class="text-slate-400 hover:text-slate-700 font-black text-base leading-none px-1" aria-label="Close">×</button>
+    </div>
+
+    <!-- Bottom Minimal Control Bar -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1.5rem)]">
+        <div class="bg-white/88 backdrop-blur-md border border-white/80 rounded-full px-3 py-2 shadow-xl flex items-center gap-2 sm:gap-2.5">
+            <!-- Play / Pause -->
+            <button id="btn-play" class="px-3 py-1.5 rounded-full bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-extrabold text-xs shadow-sm transition flex items-center gap-1 whitespace-nowrap">
+                <span id="play-icon">⏸</span>
+                <span id="play-text" class="hidden sm:inline">Pause</span>
+            </button>
+
+            <!-- Reset Brain -->
+            <button id="btn-reset" class="px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-500 active:scale-95 text-slate-900 font-extrabold text-xs shadow-sm transition flex items-center gap-1 whitespace-nowrap">
+                <span>🧠</span>
+                <span class="hidden sm:inline">Reset Brain</span>
+            </button>
+
+            <!-- Tab-Specific Action Toggle -->
+            <button id="btn-context" class="px-3 py-1.5 rounded-full bg-emerald-100 hover:bg-emerald-200 active:scale-95 text-emerald-800 border border-emerald-300 font-extrabold text-xs transition flex items-center gap-1 whitespace-nowrap">
+                <span id="context-icon">💭</span>
+                <span id="context-text">Bubbles</span>
+            </button>
+
+            <!-- Speed Slider (0.5x - 4x) -->
+            <div class="flex items-center gap-1.5 pl-2 border-l border-slate-200">
+                <span class="text-xs font-extrabold text-slate-600 w-7 text-right" id="speed-label">1x</span>
+                <input id="speed-slider" type="range" min="0.5" max="4" step="0.5" value="1" class="w-14 sm:w-20" aria-label="Simulation speed">
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js r188 ES Module Import Map -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ============================================================
+        // 1. GLOSSARY & PER-SIMULATION "NEXT -> NEXT -> NEXT" TOURS
+        // ============================================================
+        const GLOSSARY = {
+            'JEPA': 'Joint-Embedding Predictive Architecture: an AI that predicts the big-picture idea (abstract pattern) of what happens next instead of guessing every tiny pixel.',
+            'Latent Space': 'A compact "idea map" inside the critter\'s brain where similar situations live close together—like knowing "ball moving left fast" without drawing the ball.',
+            'Prediction Bubble': 'The glowing wireframe bubble showing where the critter thinks the target is heading next in Latent Space!',
+            'Self-Supervised': 'Learning directly from watching the world with no human teacher handing out cookies or scores. The world itself is the teacher!',
+            'Surprise / Energy': 'How far off the critter\'s prediction bubble was from reality. High Surprise = big red mistake. Low Surprise = calm mint green!',
+            'EMA Target Encoder': 'Exponential Moving Average teacher: a slow, steady copy of the brain that gives reliable target ideas so the student doesn\'t chase wild guesses.',
+            'Masking': 'Hiding part of the scene (like the fog box) so the AI has to guess the hidden concept using surrounding clues instead of memorizing pixels.',
+            'Hive Mind / Fusion': 'Different teams learn in different zones, then meet at the center crystal to blend their abstract brain patterns together.',
+            'Reward / Punish': 'Traditional Reinforcement Learning (RL): giving a "cookie" (+1) for good moves or a "zap" (-1) for bumping walls. It\'s slower when there are no hints!',
+            'Collapse': 'A sneaky AI bug where every critter cheats by predicting the exact same boring gray dot so their error drops to zero—even though they learned nothing useful!'
+        };
+
+        const TOURS = {
+            dodge: {
+                name: 'Dodge Swarm',
+                steps: [
+                    {
+                        title: '1. What are they doing?',
+                        body: 'These 12 goofy critters are learning to dodge moving bouncy balls. Watch their glowing Prediction Bubbles connected by dashed lines!',
+                        terms: ['JEPA', 'Prediction Bubble']
+                    },
+                    {
+                        title: '2. How are they trained?',
+                        body: 'No one gives them points or cookies! They are Self-Supervised: they just compare their bubble to where the ball really goes and shrink their Surprise.',
+                        terms: ['Self-Supervised', 'Surprise / Energy']
+                    },
+                    {
+                        title: '3. Ideas, not pixels!',
+                        body: 'Critters don\'t memorize the ball\'s color or stripes. They encode its motion into a tiny Latent Space—speed and direction only.',
+                        terms: ['Latent Space']
+                    },
+                    {
+                        title: '4. Try testing them!',
+                        body: 'Click anywhere on the arena floor to drop a brand-new ball! Watch them turn red (surprised) and then calmly adapt back to mint green.',
+                        terms: ['EMA Target Encoder']
+                    }
+                ]
+            },
+            fog: {
+                name: 'Foggy Peek',
+                steps: [
+                    {
+                        title: '1. Why is there a fog box?',
+                        body: 'The glowing cyan target hides behind this translucent fog patch (Masking). The critters can only see clues around the outside!',
+                        terms: ['Masking', 'JEPA']
+                    },
+                    {
+                        title: '2. Guess the hidden idea!',
+                        body: 'Instead of painting every exact pixel behind the fog, each critter projects a floating Prediction Bubble guessing the hidden target\'s spot.',
+                        terms: ['Prediction Bubble', 'Latent Space']
+                    },
+                    {
+                        title: '3. How do they improve?',
+                        body: 'Each time the target peeks out or moves, their Surprise meter shrinks as their Context Encoder learns the orbit pattern automatically.',
+                        terms: ['Surprise / Energy', 'Self-Supervised']
+                    },
+                    {
+                        title: '4. Play with the fog!',
+                        body: 'Click the floor to drop a decoy ball, drag the fog patch around, or hit "Big Fog" below to see how they handle a bigger mask!',
+                        terms: ['Masking']
+                    }
+                ]
+            },
+            hive: {
+                name: 'Hive Mind',
+                steps: [
+                    {
+                        title: '1. Two specialist teams!',
+                        body: 'Team Cyan lives on the left learning bouncing physics. Team Coral lives on the right learning swirling wind orbits.',
+                        terms: ['Hive Mind / Fusion', 'JEPA']
+                    },
+                    {
+                        title: '2. Meeting at the Crystal',
+                        body: 'Every few seconds, critters send colorful glowing pulses to the purple central beacon. That crystal blends both teams\' abstract ideas!',
+                        terms: ['EMA Target Encoder', 'Latent Space']
+                    },
+                    {
+                        title: '3. Stronger together!',
+                        body: 'Because they share compact patterns instead of raw video, both teams learn to handle the other zone much faster.',
+                        terms: ['Hive Mind / Fusion', 'Self-Supervised']
+                    },
+                    {
+                        title: '4. Tap to sync!',
+                        body: 'Click the purple crystal to trigger a live Hive Fusion wave across the whole swarm, or click any critter to see its team role.',
+                        terms: ['EMA Target Encoder']
+                    }
+                ]
+            },
+            reward: {
+                name: 'Reward vs. JEPA',
+                steps: [
+                    {
+                        title: '1. Two ways to train AI!',
+                        body: 'Here we compare Self-Supervised JEPA (learning by curiosity/surprise) against traditional Reward/Punish (cookies & zaps)!',
+                        terms: ['Self-Supervised', 'Reward / Punish']
+                    },
+                    {
+                        title: '2. Traditional RL (Cookie/Zap)',
+                        body: 'When toggled to RL mode, critters only learn when they earn a green cookie spark or get a red wall-bump zap—making learning slow and bumpy.',
+                        terms: ['Reward / Punish']
+                    },
+                    {
+                        title: '3. JEPA (Minimize Surprise)',
+                        body: 'In JEPA mode, critters learn on EVERY single step just by checking if their prediction bubble matched reality. No waiting for a cookie!',
+                        terms: ['JEPA', 'Surprise / Energy']
+                    },
+                    {
+                        title: '4. Flip the toggle!',
+                        body: 'Use the bottom toggle button to switch between "JEPA Mode" and "Cookie / Zap Mode" and compare the Surprise meter and movement!',
+                        terms: ['Surprise / Energy', 'Reward / Punish']
+                    }
+                ]
+            },
+            collapse: {
+                name: 'EMA Shield',
+                steps: [
+                    {
+                        title: '1. The sneaky AI cheat!',
+                        body: 'If you tell a critter "just make your Surprise zero," it can cheat by predicting the exact same boring spot (0,0) for everything!',
+                        terms: ['Collapse', 'Surprise / Energy']
+                    },
+                    {
+                        title: '2. Watch it collapse!',
+                        body: 'Hit "EMA Shield: ON" below to turn the shield OFF. Every critter turns lazy gray and clumps its prediction bubble in the middle!',
+                        terms: ['Collapse']
+                    },
+                    {
+                        title: '3. How EMA Shield saves it',
+                        body: 'JEPA uses an EMA Target Encoder—a slow-moving teacher copy—to keep target ideas rich, spread out, and impossible to cheat.',
+                        terms: ['EMA Target Encoder', 'Latent Space']
+                    },
+                    {
+                        title: '4. Turn it back ON!',
+                        body: 'Switch the EMA Shield back ON and watch the gray swarm wake up, spread out their wireframe bubbles, and track the target properly!',
+                        terms: ['EMA Target Encoder', 'Collapse']
+                    }
+                ]
+            }
+        };
+
+        // ============================================================
+        // 2. UI REFS & INSPECT TOAST
+        // ============================================================
+        const explainToast = document.getElementById('explain-toast');
+        const explainIcon = document.getElementById('explain-icon');
+        const explainTitle = document.getElementById('explain-title');
+        const explainBody = document.getElementById('explain-body');
+        const explainClose = document.getElementById('explain-close');
+        let toastTimer = null;
+
+        function showTip(icon, title, body, duration = 6000) {
+            explainIcon.textContent = icon;
+            explainTitle.textContent = title;
+            explainBody.textContent = body;
+            explainToast.classList.remove('panel-hidden');
+            explainToast.classList.add('panel-visible');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(hideTip, duration);
+        }
+        function hideTip() {
+            explainToast.classList.remove('panel-visible');
+            explainToast.classList.add('panel-hidden');
+        }
+        explainClose.addEventListener('click', hideTip);
+
+        // Guide Card Refs
+        const guideCard = document.getElementById('guide-card');
+        const btnGuideToggle = document.getElementById('btn-guide-toggle');
+        const guidePillText = document.getElementById('guide-pill-text');
+        const guideStepBadge = document.getElementById('guide-step-badge');
+        const guideSimBadge = document.getElementById('guide-sim-badge');
+        const guideTitle = document.getElementById('guide-title');
+        const guideBody = document.getElementById('guide-body');
+        const guideTerms = document.getElementById('guide-terms');
+        const termDefBox = document.getElementById('term-def-box');
+        const guideDots = document.getElementById('guide-dots');
+        const btnGuidePrev = document.getElementById('btn-guide-prev');
+        const btnGuideNext = document.getElementById('btn-guide-next');
+        const btnGuideClose = document.getElementById('btn-guide-close');
+
+        let guideOpen = false;
+        let guideStepIndex = 0;
+
+        function renderGuide() {
+            const tour = TOURS[activeSim];
+            const total = tour.steps.length;
+            if (guideStepIndex >= total) guideStepIndex = 0;
+            const step = tour.steps[guideStepIndex];
+
+            guidePillText.textContent = `Guide (${guideStepIndex + 1}/${total}) • Next →`;
+            guideStepBadge.textContent = `Step ${guideStepIndex + 1} of ${total}`;
+            guideSimBadge.textContent = tour.name;
+            guideTitle.textContent = step.title;
+            guideBody.textContent = step.body;
+
+            // Render clickable term badges
+            guideTerms.innerHTML = '';
+            termDefBox.classList.add('hidden');
+            termDefBox.textContent = '';
+
+            step.terms.forEach(term => {
+                const btn = document.createElement('button');
+                btn.className = 'px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-extrabold transition';
+                btn.textContent = `📘 ${term}`;
+                btn.addEventListener('click', () => {
+                    termDefBox.textContent = `${term}: ${GLOSSARY[term] || ''}`;
+                    termDefBox.classList.remove('hidden');
+                });
+                guideTerms.appendChild(btn);
+            });
+
+            // Dots
+            guideDots.innerHTML = '';
+            for (let i = 0; i < total; i++) {
+                const dot = document.createElement('span');
+                dot.className = i === guideStepIndex
+                    ? 'w-4 h-1.5 rounded-full bg-sky-500 transition-all'
+                    : 'w-1.5 h-1.5 rounded-full bg-slate-300 transition-all';
+                guideDots.appendChild(dot);
+            }
+
+            btnGuidePrev.disabled = (guideStepIndex === 0);
+            btnGuideNext.textContent = (guideStepIndex === total - 1) ? 'Replay ↻' : 'Next →';
+
+            if (guideOpen) {
+                guideCard.classList.remove('panel-hidden');
+                guideCard.classList.add('panel-visible');
+            } else {
+                guideCard.classList.remove('panel-visible');
+                guideCard.classList.add('panel-hidden');
+            }
+            if (typeof syncNarratorVisibility === 'function') syncNarratorVisibility();
+        }
+
+        btnGuideToggle.addEventListener('click', () => {
+            if (!guideOpen) {
+                guideOpen = true;
+            } else {
+                guideStepIndex = (guideStepIndex + 1) % TOURS[activeSim].steps.length;
+            }
+            renderGuide();
+        });
+        btnGuideClose.addEventListener('click', () => {
+            guideOpen = false;
+            renderGuide();
+        });
+        btnGuidePrev.addEventListener('click', () => {
+            if (guideStepIndex > 0) guideStepIndex--;
+            renderGuide();
+        });
+        btnGuideNext.addEventListener('click', () => {
+            guideStepIndex = (guideStepIndex + 1) % TOURS[activeSim].steps.length;
+            renderGuide();
+        });
+
+        // ============================================================
+        // 3. THREE.JS r188 SCENE (Low-Poly, Zero Shadows, CPU 60fps)
+        // ============================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xe0f2fe);
+        scene.fog = new THREE.Fog(0xe0f2fe, 28, 65);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 14.5, 22);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25)); // kinder to laptop GPUs
+        renderer.shadowMap.enabled = false;
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.06;
+        controls.minDistance = 8;
+        controls.maxDistance = 38;
+        controls.target.set(0, 0.5, 0);
+
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0xbae6fd, 1.2);
+        hemiLight.position.set(0, 20, 0);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+        dirLight.position.set(10, 18, 12);
+        scene.add(dirLight);
+
+        const ARENA_RADIUS = 13;
+        const floorMesh = new THREE.Mesh(
+            new THREE.CircleGeometry(ARENA_RADIUS + 2, 48),
+            new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+        );
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.position.y = -0.02;
+        floorMesh.userData = { type: 'floor' };
+        scene.add(floorMesh);
+
+        const gridHelper = new THREE.GridHelper(ARENA_RADIUS * 2, 16, 0x94a3b8, 0xe2e8f0);
+        scene.add(gridHelper);
+
+        const rimMesh = new THREE.Mesh(
+            new THREE.RingGeometry(ARENA_RADIUS - 0.15, ARENA_RADIUS + 0.18, 64),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+        );
+        rimMesh.rotation.x = -Math.PI / 2;
+        rimMesh.position.y = 0.02;
+        scene.add(rimMesh);
+
+        // 5 scene groups for zero-overhead instant tab switching
+        const groupDodge = new THREE.Group();
+        const groupFog = new THREE.Group();
+        const groupHive = new THREE.Group();
+        const groupReward = new THREE.Group();
+        const groupCollapse = new THREE.Group();
+        scene.add(groupDodge, groupFog, groupHive, groupReward, groupCollapse);
+
+        // Shared low-poly geometries & colors
+        const bodyGeo = new THREE.CapsuleGeometry(0.42, 0.45, 6, 12);
+        const eyeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+        const pupilGeo = new THREE.SphereGeometry(0.055, 6, 6);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const wireBubbleGeo = new THREE.IcosahedronGeometry(0.32, 1);
+        const critterShadowGeo = new THREE.CircleGeometry(0.46, 12);
+        const critterShadowMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.1 });
+        const ballGeo = new THREE.SphereGeometry(0.92, 16, 12);
+        const ballShadowGeo = new THREE.RingGeometry(1.0, 1.28, 24);
+        const ballShadowMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.1, side: THREE.DoubleSide });
+
+        const colorSurprised = new THREE.Color(0xf43f5e);
+        const colorLearning  = new THREE.Color(0xf59e0b);
+        const colorCalm      = new THREE.Color(0x10b981);
+        const colorGrey      = new THREE.Color(0x94a3b8);
+        const colorCyan      = new THREE.Color(0x06b6d4);
+        const colorCoral     = new THREE.Color(0xf97316);
+
+        function makeCritterMesh(initialColor, userData) {
+            const g = new THREE.Group();
+            const bodyMat = new THREE.MeshLambertMaterial({ color: initialColor.clone() });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.65;
+            body.userData = userData;
+            g.add(body);
+
+            const lEye = new THREE.Mesh(eyeGeo, eyeMat);
+            lEye.position.set(-0.16, 0.82, 0.36);
+            const lPupil = new THREE.Mesh(pupilGeo, pupilMat);
+            lPupil.position.set(0, 0, 0.08);
+            lEye.add(lPupil);
+
+            const rEye = new THREE.Mesh(eyeGeo, eyeMat);
+            rEye.position.set(0.16, 0.82, 0.36);
+            const rPupil = new THREE.Mesh(pupilGeo, pupilMat);
+            rPupil.position.set(0, 0, 0.08);
+            rEye.add(rPupil);
+
+            g.add(lEye, rEye);
+
+            const sh = new THREE.Mesh(critterShadowGeo, critterShadowMat);
+            sh.rotation.x = -Math.PI / 2;
+            sh.position.y = 0.02;
+            g.add(sh);
+            g.scale.setScalar(1.14); // fewer critters, a little bigger, still cute
+
+            return { group: g, body, bodyMat };
+        }
+
+        function makePredictionLine(parentGroup, colorHex) {
+            const geo = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(0, 1, 0),
+                new THREE.Vector3(0, 1.5, 0)
+            ]);
+            const mat = new THREE.LineDashedMaterial({
+                color: colorHex,
+                dashSize: 0.25,
+                gapSize: 0.18,
+                transparent: true,
+                opacity: 0.7
+            });
+            const line = new THREE.Line(geo, mat);
+            parentGroup.add(line);
+            return { line, geo, mat };
+        }
+
+        function updateLine(lineObj, ax, ay, az, bx, by, bz) {
+            const posAttr = lineObj.geo.attributes.position;
+            posAttr.setXYZ(0, ax, ay, az);
+            posAttr.setXYZ(1, bx, by, bz);
+            posAttr.needsUpdate = true;
+            lineObj.line.computeLineDistances();
+        }
+
+        // ============================================================
+        // 4. TINY VANILLA-JS JEPA BRAIN
+        // ============================================================
+        class TinyJEPABrain {
+            constructor() { this.reset(); }
+            reset() {
+                this.wEx = [
+                    [this.rand(), this.rand(), this.rand(), this.rand()],
+                    [this.rand(), this.rand(), this.rand(), this.rand()]
+                ];
+                this.wEy = [[...this.wEx[0]], [...this.wEx[1]]];
+                this.wPred = [
+                    [this.rand(), this.rand(), this.rand(), this.rand()],
+                    [this.rand(), this.rand(), this.rand(), this.rand()]
+                ];
+                this.emaTau = 0.94;
+                this.lr = 0.085;
+                this.surprise = 1.0;
+                this.history = [];
+            }
+            rand() { return (Math.random() - 0.5) * 1.4; }
+            encode(s, w) {
+                return [
+                    Math.tanh(w[0][0]*s[0] + w[0][1]*s[1] + w[0][2]*s[2] + w[0][3]*s[3]),
+                    Math.tanh(w[1][0]*s[0] + w[1][1]*s[1] + w[1][2]*s[2] + w[1][3]*s[3])
+                ];
+            }
+            predict(z, a) {
+                const x = [z[0], z[1], a[0], a[1]];
+                return [
+                    Math.tanh(this.wPred[0][0]*x[0] + this.wPred[0][1]*x[1] + this.wPred[0][2]*x[2] + this.wPred[0][3]*x[3]),
+                    Math.tanh(this.wPred[1][0]*x[0] + this.wPred[1][1]*x[1] + this.wPred[1][2]*x[2] + this.wPred[1][3]*x[3])
+                ];
+            }
+            step(state, action, collapseMode = false) {
+                const zCtx = this.encode(state, this.wEx);
+                const zPred = this.predict(zCtx, action);
+                this.history.push({ zPred, zCtx, action, state });
+
+                if (this.history.length > 10) {
+                    const past = this.history.shift();
+                    const zTarget = collapseMode ? [0, 0] : this.encode(state, this.wEy);
+                    const e0 = zTarget[0] - past.zPred[0];
+                    const e1 = zTarget[1] - past.zPred[1];
+                    const rawError = Math.min(1, Math.hypot(e0, e1) * 1.15);
+                    this.surprise = this.surprise * 0.92 + rawError * 0.08;
+
+                    const pIn = [past.zCtx[0], past.zCtx[1], past.action[0], past.action[1]];
+                    for (let j = 0; j < 4; j++) {
+                        this.wPred[0][j] += this.lr * e0 * pIn[j];
+                        this.wPred[1][j] += this.lr * e1 * pIn[j];
+                    }
+                    if (!collapseMode) {
+                        for (let j = 0; j < 4; j++) {
+                            this.wEx[0][j] += this.lr * 0.25 * e0 * past.state[j];
+                            this.wEx[1][j] += this.lr * 0.25 * e1 * past.state[j];
+                        }
+                        for (let i = 0; i < 2; i++) {
+                            for (let j = 0; j < 4; j++) {
+                                this.wEy[i][j] = this.emaTau * this.wEy[i][j] + (1 - this.emaTau) * this.wEx[i][j];
+                            }
+                        }
+                    }
+                }
+                return zPred;
+            }
+        }
+
+        // ============================================================
+        // 5. TAB 1: DODGE SWARM (22 Critters + Wireframe Bubbles)
+        // ============================================================
+        const dodgeCritters = [];
+        const dodgeBalls = [];
+        let showDodgeBubbles = true;
+        const ballColors = [0xff6b6b, 0xffd93d, 0x4dabf7, 0xff922b, 0x9775fa];
+
+        function spawnDodgeBall(x, z) {
+            if (dodgeBalls.length >= 10) {
+                const old = dodgeBalls.shift();
+                groupDodge.remove(old.mesh, old.shadow);
+            }
+            const mesh = new THREE.Mesh(
+                ballGeo,
+                new THREE.MeshLambertMaterial({ color: ballColors[Math.floor(Math.random() * ballColors.length)] })
+            );
+            mesh.position.set(x, 0.92, z);
+            mesh.userData = { type: 'dodge-ball' };
+            groupDodge.add(mesh);
+
+            const shadow = new THREE.Mesh(ballShadowGeo, ballShadowMat);
+            shadow.rotation.x = -Math.PI / 2;
+            shadow.position.set(x, 0.015, z);
+            groupDodge.add(shadow);
+
+            const a = Math.random() * Math.PI * 2;
+            const s = 2.0 + Math.random() * 1.8;
+            dodgeBalls.push({
+                mesh, shadow, pos: mesh.position,
+                vel: new THREE.Vector3(Math.cos(a) * s, 0, Math.sin(a) * s),
+                radius: 0.92, phase: Math.random() * Math.PI * 2
+            });
+        }
+        spawnDodgeBall(-4, -3);
+        spawnDodgeBall(4.5, 2);
+        spawnDodgeBall(0, -5.5);
+
+        for (let i = 0; i < 12; i++) {
+            const { group, body, bodyMat } = makeCritterMesh(colorSurprised, { type: 'dodge-critter', sim: 'dodge', index: i });
+            const a = (i / 12) * Math.PI * 2 + Math.random() * 0.25;
+            const d = 3 + Math.random() * (ARENA_RADIUS - 5);
+            group.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+            groupDodge.add(group);
+
+            const bubbleMat = new THREE.MeshBasicMaterial({ color: colorSurprised.clone(), wireframe: true, transparent: true, opacity: 0.78 });
+            const bubble = new THREE.Mesh(wireBubbleGeo, bubbleMat);
+            bubble.userData = { type: 'dodge-bubble' };
+            groupDodge.add(bubble);
+
+            const lineObj = makePredictionLine(groupDodge, 0xf43f5e);
+
+            dodgeCritters.push({
+                group, body, bodyMat, bubble, bubbleMat, lineObj,
+                vel: new THREE.Vector3(Math.cos(a + 1.5) * 2.5, 0, Math.sin(a + 1.5) * 2.5),
+                brain: new TinyJEPABrain(),
+                hopPhase: Math.random() * Math.PI * 2,
+                wobbleSeed: Math.random() * 10
+            });
+        }
+
+        // ============================================================
+        // 6. TAB 2: FOGGY PEEK (Masked Latent Prediction)
+        // ============================================================
+        const fogCritters = [];
+        const fogBalls = [];
+        let fogLarge = false;
+
+        const targetOrb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.85, 1),
+            new THREE.MeshLambertMaterial({ color: 0x06b6d4, emissive: 0x0e7490, emissiveIntensity: 0.35 })
+        );
+        targetOrb.position.set(0, 1.15, 0);
+        targetOrb.userData = { type: 'fog-orb' };
+        groupFog.add(targetOrb);
+        let targetAngle = 0;
+
+        const fogPatch = new THREE.Mesh(
+            new THREE.BoxGeometry(8, 3.2, 8),
+            new THREE.MeshLambertMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.94, depthWrite: false })
+        );
+        fogPatch.position.set(0, 1.6, 0);
+        fogPatch.userData = { type: 'fog-patch' };
+        const fogEdges = new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(8, 3.2, 8)),
+            new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.7 })
+        );
+        fogPatch.add(fogEdges);
+        groupFog.add(fogPatch);
+
+        function spawnFogBall(x, z) {
+            if (fogBalls.length >= 4) {
+                const old = fogBalls.shift();
+                groupFog.remove(old.mesh);
+            }
+            const mesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.55, 12, 10),
+                new THREE.MeshLambertMaterial({ color: 0xf59e0b })
+            );
+            mesh.position.set(x, 0.55, z);
+            mesh.userData = { type: 'fog-decoy' };
+            groupFog.add(mesh);
+            const a = Math.random() * Math.PI * 2;
+            fogBalls.push({ mesh, vel: new THREE.Vector3(Math.cos(a) * 2.5, 0, Math.sin(a) * 2.5) });
+        }
+
+        for (let i = 0; i < 7; i++) {
+            const { group, body, bodyMat } = makeCritterMesh(new THREE.Color(0x0ea5e9), { type: 'fog-critter', sim: 'fog', index: i });
+            const a = (i / 7) * Math.PI * 2;
+            const r = 7.8 + (i % 2) * 1.4;
+            group.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+            groupFog.add(group);
+
+            const ideaMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.8 });
+            const ideaBubble = new THREE.Mesh(wireBubbleGeo, ideaMat);
+            ideaBubble.userData = { type: 'fog-idea' };
+            groupFog.add(ideaBubble);
+
+            const lineObj = makePredictionLine(groupFog, 0x38bdf8);
+
+            fogCritters.push({
+                group, body, bodyMat, ideaBubble, ideaMat, lineObj,
+                baseAngle: a, baseRadius: r,
+                brain: new TinyJEPABrain(),
+                hopPhase: Math.random() * Math.PI * 2,
+                seed: Math.random() * 10
+            });
+        }
+
+        // ============================================================
+        // 7. TAB 3: HIVE MIND (Federated JEPA Fusion)
+        // ============================================================
+        const hiveCritters = [];
+        const hivePulses = [];
+        let pulseTimer = 0;
+
+        const dividerMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.18, 0.08, ARENA_RADIUS * 1.85),
+            new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.4 })
+        );
+        dividerMesh.position.y = 0.04;
+        groupHive.add(dividerMesh);
+
+        const crystalGeo = new THREE.OctahedronGeometry(1.5, 0);
+        const crystalMat = new THREE.MeshLambertMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.35 });
+        const crystalMesh = new THREE.Mesh(crystalGeo, crystalMat);
+        crystalMesh.position.set(0, 2.2, 0);
+        crystalMesh.userData = { type: 'hive-crystal' };
+        groupHive.add(crystalMesh);
+
+        const crystalBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.1, 1.4, 0.35, 8),
+            new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+        );
+        crystalBase.position.y = 0.175;
+        groupHive.add(crystalBase);
+
+        const pulseGeo = new THREE.RingGeometry(0.25, 0.45, 24);
+        function emitSyncPulse(fromPos, colorHex) {
+            metrics.pulses++;
+            const pMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+            const p = new THREE.Mesh(pulseGeo, pMat);
+            p.rotation.x = -Math.PI / 2;
+            p.position.set(fromPos.x, 0.25, fromPos.z);
+            groupHive.add(p);
+            hivePulses.push({ mesh: p, mat: pMat, start: p.position.clone(), t: 0 });
+        }
+
+        for (let i = 0; i < 12; i++) {
+            const isCyan = i < 6;
+            const teamColor = isCyan ? colorCyan : colorCoral;
+            const { group, body, bodyMat } = makeCritterMesh(teamColor, { type: isCyan ? 'hive-cyan' : 'hive-coral', sim: 'hive', index: i });
+            const xBase = isCyan ? -5.5 - Math.random() * 3.5 : 5.5 + Math.random() * 3.5;
+            const zBase = (Math.random() - 0.5) * 12;
+            group.position.set(xBase, 0, zBase);
+            groupHive.add(group);
+
+            hiveCritters.push({
+                group, body, bodyMat, teamColor, isCyan,
+                vel: new THREE.Vector3((Math.random() - 0.5) * 2.5, 0, (Math.random() - 0.5) * 2.5),
+                brain: new TinyJEPABrain(),
+                hopPhase: Math.random() * Math.PI * 2,
+                seed: Math.random() * 10
+            });
+        }
+
+        // ============================================================
+        // 8. TAB 4: REWARD vs. NO-REWARD (JEPA vs. Cookie/Zap RL)
+        // ============================================================
+        const rewardCritters = [];
+        let rlMode = false; // false = Self-Supervised JEPA, true = Cookie/Zap RL
+
+        // Golden Cookie Goal on the right
+        const cookieGoal = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.9, 0.9, 0.25, 16),
+            new THREE.MeshLambertMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.3 })
+        );
+        cookieGoal.position.set(6.5, 0.2, 0);
+        cookieGoal.userData = { type: 'reward-cookie' };
+        groupReward.add(cookieGoal);
+
+        // Red "Zap" Wall in the middle to bump into in RL mode
+        const zapWall = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 2.2, 8.5),
+            new THREE.MeshLambertMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.85 })
+        );
+        zapWall.position.set(0, 1.1, 0);
+        zapWall.userData = { type: 'reward-wall' };
+        groupReward.add(zapWall);
+
+        for (let i = 0; i < 10; i++) {
+            const { group, body, bodyMat } = makeCritterMesh(colorSurprised, { type: 'reward-critter', sim: 'reward', index: i });
+            group.position.set(-7.5 + Math.random() * 4, 0, (Math.random() - 0.5) * 10);
+            groupReward.add(group);
+
+            const bubbleMat = new THREE.MeshBasicMaterial({ color: colorCalm.clone(), wireframe: true, transparent: true, opacity: 0.75 });
+            const bubble = new THREE.Mesh(wireBubbleGeo, bubbleMat);
+            groupReward.add(bubble);
+            const lineObj = makePredictionLine(groupReward, 0x10b981);
+
+            rewardCritters.push({
+                group, body, bodyMat, bubble, bubbleMat, lineObj,
+                vel: new THREE.Vector3(1.5, 0, (Math.random() - 0.5) * 2),
+                brain: new TinyJEPABrain(),
+                hopPhase: Math.random() * Math.PI * 2,
+                zapFlash: 0,
+                cookieFlash: 0
+            });
+        }
+
+        // ============================================================
+        // 9. TAB 5: BORING COLLAPSE vs. EMA SHIELD
+        // ============================================================
+        const collapseCritters = [];
+        let emaShieldOn = true;
+
+        // Moving target orb for them to track
+        const colTarget = new THREE.Mesh(
+            new THREE.TorusKnotGeometry(0.55, 0.2, 40, 8),
+            new THREE.MeshLambertMaterial({ color: 0x8b5cf6, emissive: 0x6d28d9, emissiveIntensity: 0.3 })
+        );
+        colTarget.position.set(0, 1.5, 0);
+        colTarget.userData = { type: 'col-target' };
+        groupCollapse.add(colTarget);
+
+        // Flat grey "lazy dot" in center representing Collapse
+        const lazyDot = new THREE.Mesh(
+            new THREE.SphereGeometry(0.55, 16, 12),
+            new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.55 })
+        );
+        lazyDot.position.set(0, 1.4, 0);
+        lazyDot.userData = { type: 'col-lazy' };
+        groupCollapse.add(lazyDot);
+
+        for (let i = 0; i < 10; i++) {
+            const { group, body, bodyMat } = makeCritterMesh(colorCalm, { type: 'col-critter', sim: 'collapse', index: i });
+            const a = (i / 10) * Math.PI * 2;
+            group.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
+            groupCollapse.add(group);
+
+            const bubbleMat = new THREE.MeshBasicMaterial({ color: colorCalm.clone(), wireframe: true, transparent: true, opacity: 0.8 });
+            const bubble = new THREE.Mesh(wireBubbleGeo, bubbleMat);
+            groupCollapse.add(bubble);
+            const lineObj = makePredictionLine(groupCollapse, 0x8b5cf6);
+
+            collapseCritters.push({
+                group, body, bodyMat, bubble, bubbleMat, lineObj,
+                angle: a,
+                brain: new TinyJEPABrain(),
+                hopPhase: Math.random() * Math.PI * 2,
+                seed: Math.random() * 10
+            });
+        }
+
+        // ============================================================
+        // 9b. LIVE LEARNING VALUES + PLAIN-LANGUAGE MISSION
+        // ============================================================
+        const heroIndex = { dodge: 0, fog: 0, hive: 0, reward: 0, collapse: 0 };
+        const metrics = {
+            error: 1, startError: null, history: [], samples: 0,
+            extraLabel: 'Samples', extraValue: '–',
+            cookies: 0, zaps: 0, pulses: 0,
+            fogGap: null, fogAvg: { x: 0, z: 0 }, spread: null
+        };
+        function resetMetrics() {
+            metrics.error = 1; metrics.startError = null; metrics.history = [];
+            metrics.samples = 0; metrics.cookies = 0; metrics.zaps = 0; metrics.pulses = 0;
+            metrics.fogGap = null; metrics.spread = null;
+        }
+        const MISSIONS = {
+            dodge: {
+                title: '🫧 Dodge Balls',
+                goal: "Goal: don't get hit by the bouncing balls.",
+                how: 'Each critter <b>sees</b> a ball\'s speed + direction, then <b>guesses</b> where it goes next — the ◇ wire bubble. Nobody gives points: it learns by shrinking its own <b>surprise</b> when the guess is wrong. (JEPA idea: predict the pattern, not the pixels.)'
+            },
+            fog: {
+                title: '🌫️ Guess in Fog',
+                goal: 'Goal: guess where the hidden orb is, inside the fog.',
+                how: 'The cyan orb is <b>hidden</b> in the fog box. Critters only get clues from outside, and each ◇ bubble is one critter\'s <b>guess</b>. The blue ring is the <b>average guess</b>. Press Reveal to check how far off they are. (JEPA idea: masking — guess the hidden concept.)'
+            },
+            hive: {
+                title: '💎 Share Brains',
+                goal: 'Goal: two teams teach each other what they learned.',
+                how: 'Cyan team (left) and coral team (right) learn in their own zones. Glowing pulses carry their <b>patterns</b> — not video — to the crystal, which blends them. Watch surprise fall faster after each share.'
+            },
+            reward: {
+                title: '🍪 Cookies vs Curiosity',
+                goal: 'Goal: reach the cookie, past the red zap wall.',
+                how: '<b>Curiosity (JEPA)</b> learns on <b>every step</b> from its own surprise. <b>Cookies (RL)</b> only learns when it earns a cookie or gets zapped. Flip the bottom toggle and compare the counters.'
+            },
+            collapse: {
+                title: '🛡️ Lazy Cheat',
+                goal: 'Goal: keep the guesses honest — no cheating.',
+                how: 'If the only goal is "zero error", critters cheat: everyone guesses the <b>same grey dot</b>. Error looks perfect, but they learned nothing. The shield (a slow teacher copy, EMA) stops the cheat. Turn it off below and watch the <b>guess spread</b> crash to ~0.'
+            }
+        };
+        const missionTitle = document.getElementById('mission-title');
+        const missionGoal = document.getElementById('mission-goal');
+        const missionHow = document.getElementById('mission-how');
+        const btnReveal = document.getElementById('btn-reveal');
+        let fogRevealed = false;
+        function updateMission(sim) {
+            const m = MISSIONS[sim];
+            missionTitle.textContent = m.title;
+            missionGoal.textContent = m.goal;
+            missionHow.innerHTML = m.how;
+            btnReveal.style.display = (sim === 'fog') ? 'block' : 'none';
+            if (sim === 'fog') {
+                fogRevealed = false;
+                fogPatch.material.opacity = 0.94;
+                btnReveal.textContent = '👁 Reveal the hidden orb';
+            }
+            const narrator = document.getElementById('narrator');
+            if (narrator) narrator.textContent = m.goal + ' Watch the ★ critter and the values on the left.';
+        }
+        const learnPanel = document.getElementById('learn-panel');
+        const btnPanelToggle = document.getElementById('btn-panel-toggle');
+        btnPanelToggle.addEventListener('click', () => {
+            const collapsed = learnPanel.classList.toggle('collapsed');
+            btnPanelToggle.textContent = collapsed ? 'Explain +' : 'Hide –';
+        });
+        let narratorOn = false;
+        const btnNarrator = document.getElementById('btn-narrator');
+        function syncNarratorVisibility() {
+            document.getElementById('narrator').style.display = (narratorOn && !guideOpen) ? 'block' : 'none';
+            btnNarrator.classList.toggle('on', narratorOn);
+            btnNarrator.textContent = narratorOn ? '💬 Caption on' : '💬 Caption';
+        }
+        btnNarrator.addEventListener('click', () => {
+            narratorOn = !narratorOn;
+            syncNarratorVisibility();
+        });
+        btnReveal.addEventListener('click', () => {
+            fogRevealed = !fogRevealed;
+            fogPatch.material.opacity = fogRevealed ? 0.16 : 0.94;
+            btnReveal.textContent = fogRevealed ? '🌫️ Hide the orb again' : '👁 Reveal the hidden orb';
+            if (fogRevealed && metrics.fogGap !== null) {
+                showTip('👁', 'Answer revealed!', `The solid cyan orb is the truth. The blue ring (average guess) is ${metrics.fogGap.toFixed(1)} m away. Smaller gap = better guessing.`);
+            }
+        });
+
+        // ============================================================
+        // 10. TAB SWITCHER & CONTROLS
+        // ============================================================
+        let activeSim = 'dodge';
+        let isPlaying = true;
+        let simSpeed = 1.0;
+
+        const tabs = document.querySelectorAll('.sim-tab');
+        const btnPlay = document.getElementById('btn-play');
+        const playIcon = document.getElementById('play-icon');
+        const playText = document.getElementById('play-text');
+        const btnReset = document.getElementById('btn-reset');
+        const btnContext = document.getElementById('btn-context');
+        const contextIcon = document.getElementById('context-icon');
+        const contextText = document.getElementById('context-text');
+        const speedSlider = document.getElementById('speed-slider');
+        const speedLabel = document.getElementById('speed-label');
+        const energyBar = document.getElementById('energy-bar');
+        const errorLabel = document.getElementById('error-label');
+        const meterTitle = document.getElementById('meter-title');
+        const meterSub = document.getElementById('meter-sub');
+
+        function setSim(sim) {
+            activeSim = sim;
+            groupDodge.visible = (sim === 'dodge');
+            groupFog.visible = (sim === 'fog');
+            groupHive.visible = (sim === 'hive');
+            groupReward.visible = (sim === 'reward');
+            groupCollapse.visible = (sim === 'collapse');
+            hideTip();
+            resetMetrics();
+            updateMission(sim);
+
+            guideStepIndex = 0;
+            renderGuide();
+
+            tabs.forEach(t => {
+                const isActive = t.dataset.sim === sim;
+                t.className = isActive
+                    ? 'sim-tab px-2.5 py-1.5 sm:px-3.5 rounded-full text-xs font-extrabold transition flex items-center gap-1 whitespace-nowrap bg-sky-500 text-white shadow-sm'
+                    : 'sim-tab px-2.5 py-1.5 sm:px-3.5 rounded-full text-xs font-extrabold transition flex items-center gap-1 whitespace-nowrap text-slate-600 hover:bg-white/80';
+            });
+
+            if (sim === 'dodge') {
+                meterTitle.textContent = 'Surprise / Error';
+                meterSub.textContent = 'Self-supervised JEPA';
+                contextIcon.textContent = '💭';
+                contextText.textContent = showDodgeBubbles ? 'Bubbles' : 'No Bubbles';
+                camera.position.set(0, 14.5, 22);
+            } else if (sim === 'fog') {
+                meterTitle.textContent = 'Guess Gap';
+                meterSub.textContent = 'Masked latent prediction';
+                contextIcon.textContent = '🌫️';
+                contextText.textContent = fogLarge ? 'Small Fog' : 'Big Fog';
+                camera.position.set(0, 16, 20);
+            } else if (sim === 'hive') {
+                meterTitle.textContent = 'Sync Progress';
+                meterSub.textContent = 'Federated JEPA fusion';
+                contextIcon.textContent = '✨';
+                contextText.textContent = 'Fuse Now';
+                camera.position.set(0, 14.5, 22);
+            } else if (sim === 'reward') {
+                meterTitle.textContent = rlMode ? 'Zap / Wait' : 'Surprise / Error';
+                meterSub.textContent = rlMode ? 'RL: Cookie / Zap mode' : 'JEPA: Self-supervised';
+                contextIcon.textContent = rlMode ? '🍪' : '🧠';
+                contextText.textContent = rlMode ? 'RL: Cookie/Zap' : 'JEPA: Surprise';
+                camera.position.set(0, 15, 21);
+            } else {
+                meterTitle.textContent = emaShieldOn ? 'Surprise / Error' : 'Fake Zero!';
+                meterSub.textContent = emaShieldOn ? 'EMA Shield active' : 'COLLAPSED to gray dot';
+                contextIcon.textContent = emaShieldOn ? '🛡️' : '⚠️';
+                contextText.textContent = emaShieldOn ? 'EMA Shield: ON' : 'EMA Shield: OFF';
+                camera.position.set(0, 14.5, 20);
+            }
+            controls.target.set(0, 0.5, 0);
+        }
+
+        tabs.forEach(t => t.addEventListener('click', () => setSim(t.dataset.sim)));
+        setSim('dodge');
+
+        btnPlay.addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            playIcon.textContent = isPlaying ? '⏸' : '▶';
+            playText.textContent = isPlaying ? 'Pause' : 'Play';
+        });
+
+        btnReset.addEventListener('click', () => {
+            if (activeSim === 'dodge') dodgeCritters.forEach(c => c.brain.reset());
+            else if (activeSim === 'fog') fogCritters.forEach(c => c.brain.reset());
+            else if (activeSim === 'hive') hiveCritters.forEach(c => c.brain.reset());
+            else if (activeSim === 'reward') rewardCritters.forEach(c => {
+                c.brain.reset();
+                c.group.position.set(-7.5 + Math.random() * 3, 0, (Math.random() - 0.5) * 9);
+            });
+            else collapseCritters.forEach(c => c.brain.reset());
+            resetMetrics();
+            showTip('🧠', 'Brains Reset!', 'All critters forgot what they learned—watch the Surprise meter start high and shrink again!');
+        });
+
+        btnContext.addEventListener('click', () => {
+            if (activeSim === 'dodge') {
+                showDodgeBubbles = !showDodgeBubbles;
+                dodgeCritters.forEach(c => {
+                    c.bubble.visible = showDodgeBubbles;
+                    c.lineObj.line.visible = showDodgeBubbles;
+                });
+                contextText.textContent = showDodgeBubbles ? 'Bubbles' : 'No Bubbles';
+            } else if (activeSim === 'fog') {
+                fogLarge = !fogLarge;
+                const s = fogLarge ? 1.32 : 1.0;
+                fogPatch.scale.set(s, 1, s);
+                contextText.textContent = fogLarge ? 'Small Fog' : 'Big Fog';
+            } else if (activeSim === 'hive') {
+                hiveCritters.forEach(c => emitSyncPulse(c.group.position, c.isCyan ? 0x06b6d4 : 0xf97316));
+                showTip('💎', 'Hive Fusion Wave!', 'Both teams just blended their abstract patterns inside the purple crystal!');
+            } else if (activeSim === 'reward') {
+                rlMode = !rlMode;
+                meterTitle.textContent = rlMode ? 'Zap / Wait' : 'Surprise / Error';
+                meterSub.textContent = rlMode ? 'RL: Cookie / Zap mode' : 'JEPA: Self-supervised';
+                contextIcon.textContent = rlMode ? '🍪' : '🧠';
+                contextText.textContent = rlMode ? 'RL: Cookie/Zap' : 'JEPA: Surprise';
+                showTip(rlMode ? '🍪' : '🧠', rlMode ? 'RL Cookie / Zap Mode' : 'JEPA Self-Supervised Mode',
+                    rlMode ? 'Critters only learn when they hit the red zap wall or reach the golden cookie—slow and bumpy!' : 'Critters learn every step just by reducing Surprise—smooth and fast!');
+            } else {
+                emaShieldOn = !emaShieldOn;
+                meterTitle.textContent = emaShieldOn ? 'Surprise / Error' : 'Fake Zero!';
+                meterSub.textContent = emaShieldOn ? 'EMA Shield active' : 'COLLAPSED to gray dot';
+                contextIcon.textContent = emaShieldOn ? '🛡️' : '⚠️';
+                contextText.textContent = emaShieldOn ? 'EMA Shield: ON' : 'EMA Shield: OFF';
+                showTip(emaShieldOn ? '🛡️' : '⚠️', emaShieldOn ? 'EMA Shield ON' : 'Collapse! (Shield OFF)',
+                    emaShieldOn ? 'The moving EMA teacher keeps predictions rich and spread out!' : 'Critters cheated by predicting one lazy gray dot in the center!');
+            }
+        });
+
+        speedSlider.addEventListener('input', (e) => {
+            simSpeed = parseFloat(e.target.value);
+            speedLabel.textContent = `${simSpeed}x`;
+        });
+
+        // ============================================================
+        // 11. RAYCASTING (Click-to-Inspect & Floor Ball Spawning)
+        // ============================================================
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const dragIntersect = new THREE.Vector3();
+        let pointerDownPos = { x: 0, y: 0 };
+        let draggingFog = false;
+
+        function setPointer(e) {
+            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+        }
+
+        container.addEventListener('pointerdown', (e) => {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+            if (activeSim === 'fog') {
+                setPointer(e);
+                if (raycaster.intersectObject(fogPatch, false).length > 0) {
+                    draggingFog = true;
+                    controls.enabled = false;
+                }
+            }
+        });
+
+        container.addEventListener('pointermove', (e) => {
+            if (!draggingFog) return;
+            setPointer(e);
+            if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+                const maxR = ARENA_RADIUS - 3.5;
+                if (dragIntersect.length() > maxR) dragIntersect.setLength(maxR);
+                fogPatch.position.x = dragIntersect.x;
+                fogPatch.position.z = dragIntersect.z;
+            }
+        });
+
+        container.addEventListener('pointerup', (e) => {
+            if (draggingFog) { draggingFog = false; controls.enabled = true; return; }
+            if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+
+            setPointer(e);
+            const activeGroup = activeSim === 'dodge' ? groupDodge
+                : activeSim === 'fog' ? groupFog
+                : activeSim === 'hive' ? groupHive
+                : activeSim === 'reward' ? groupReward
+                : groupCollapse;
+            const hits = raycaster.intersectObjects([floorMesh, ...activeGroup.children], true);
+            if (!hits.length) return;
+
+            const pt = hits[0].point;
+            const type = hits[0].object.userData?.type;
+            const ud = hits[0].object.userData || {};
+            if (ud.sim && typeof ud.index === 'number') {
+                heroIndex[ud.sim] = ud.index;
+                const arr = { dodge: dodgeCritters, fog: fogCritters, hive: hiveCritters, reward: rewardCritters, collapse: collapseCritters }[ud.sim];
+                const c = arr[ud.index];
+                showTip('★', `Following critter #${ud.index + 1}`,
+                    `Its surprise is ${c ? c.brain.surprise.toFixed(2) : '–'} right now. Watch its ◇ bubble — that is its guess. Click any other critter to follow that one instead.`);
+                return;
+            }
+
+            if (type === 'floor' && activeSim === 'dodge' && pt.length() < ARENA_RADIUS - 1.2) {
+                spawnDodgeBall(pt.x, pt.z);
+            } else if (type === 'floor' && activeSim === 'fog' && pt.length() < ARENA_RADIUS - 1.2) {
+                spawnFogBall(pt.x, pt.z);
+            } else if (type === 'dodge-critter') {
+                showTip('🤖', 'Critter Brain', 'I predict the ball\'s motion in Latent Space. Mint green = low Surprise!');
+            } else if (type === 'dodge-ball') {
+                showTip('⚽', 'Moving Hazard', 'Critters don\'t copy my pixels—they track my speed and direction!');
+            } else if (type === 'dodge-bubble') {
+                showTip('💭', 'Prediction Bubble', 'My wireframe guess of where things will be in a moment!');
+            } else if (type === 'fog-patch') {
+                showTip('🌫️', 'Fog Mask', 'Hiding part of the world forces critters to learn big concepts. Try dragging me!');
+            } else if (type === 'fog-idea' || type === 'fog-orb') {
+                showTip('🎯', 'Hidden Target', 'Critters guess my hidden concept behind the fog without drawing exact pixels!');
+            } else if (type === 'hive-crystal') {
+                hiveCritters.forEach(c => emitSyncPulse(c.group.position, c.isCyan ? 0x06b6d4 : 0xf97316));
+                showTip('💎', 'Shared Crystal', 'I blend abstract brain patterns from both Team Cyan and Team Coral!');
+            } else if (type === 'reward-cookie') {
+                showTip('🍪', 'Golden Cookie (Reward)', 'In RL mode, critters only get a +1 happy signal when they touch me!');
+            } else if (type === 'reward-wall') {
+                showTip('⚡', 'Red Zap Wall', 'In RL mode, bumping here gives a -1 zap punishment!');
+            } else if (type === 'col-lazy') {
+                showTip('⚪', 'The Lazy Gray Dot', 'Without EMA Shield, critters collapse and all predict this exact boring spot!');
+            } else if (type === 'col-target') {
+                showTip('🔮', 'Moving Target', 'With EMA Shield ON, wireframe bubbles stay spread out and track me cleanly!');
+            }
+        });
+
+        // ============================================================
+        // 12. UPDATE LOOPS FOR ALL 5 SIMULATIONS
+        // ============================================================
+        const clock = new THREE.Clock();
+        const tmpColor = new THREE.Color();
+        const tmpVec = new THREE.Vector3();
+
+        function setMeter(val, labels) {
+            const pct = Math.max(8, Math.min(100, Math.round(val * 100)));
+            energyBar.style.width = `${pct}%`;
+            if (val > 0.6) {
+                energyBar.className = 'h-full rounded-full transition-all duration-150 bg-rose-500';
+                errorLabel.textContent = labels[0]; errorLabel.className = 'text-rose-500';
+            } else if (val > 0.32) {
+                energyBar.className = 'h-full rounded-full transition-all duration-150 bg-amber-400';
+                errorLabel.textContent = labels[1]; errorLabel.className = 'text-amber-500';
+            } else {
+                energyBar.className = 'h-full rounded-full transition-all duration-150 bg-emerald-400';
+                errorLabel.textContent = labels[2]; errorLabel.className = 'text-emerald-500';
+            }
+        }
+
+        function updateDodge(dt) {
+            for (const o of dodgeBalls) {
+                o.pos.x += o.vel.x * dt; o.pos.z += o.vel.z * dt;
+                o.phase += dt * 4;
+                o.pos.y = o.radius + Math.abs(Math.sin(o.phase)) * 0.45;
+                o.shadow.position.set(o.pos.x, 0.015, o.pos.z);
+                const d = Math.hypot(o.pos.x, o.pos.z);
+                if (d > ARENA_RADIUS - o.radius) {
+                    const nx = o.pos.x / d, nz = o.pos.z / d;
+                    o.pos.x = nx * (ARENA_RADIUS - o.radius); o.pos.z = nz * (ARENA_RADIUS - o.radius);
+                    const dot = o.vel.x * nx + o.vel.z * nz;
+                    o.vel.x -= 2 * dot * nx; o.vel.z -= 2 * dot * nz;
+                }
+            }
+            let sum = 0;
+            for (let i = 0; i < dodgeCritters.length; i++) {
+                const c = dodgeCritters[i], pos = c.group.position;
+                let nearest = null, nDist = Infinity;
+                for (const o of dodgeBalls) {
+                    const d = Math.hypot(o.pos.x - pos.x, o.pos.z - pos.z);
+                    if (d < nDist) { nDist = d; nearest = o; }
+                }
+                const state = nearest
+                    ? [(nearest.pos.x - pos.x)/10, (nearest.pos.z - pos.z)/10, (nearest.vel.x - c.vel.x)/6, (nearest.vel.z - c.vel.z)/6]
+                    : [0, 0, c.vel.x/6, c.vel.z/6];
+
+                let ax = 0, az = 0;
+                for (let j = 0; j < dodgeCritters.length; j++) {
+                    if (i === j) continue;
+                    const oPos = dodgeCritters[j].group.position;
+                    const dx = oPos.x - pos.x, dz = oPos.z - pos.z;
+                    const d = Math.hypot(dx, dz) || 0.01;
+                    if (d < 1.8) { ax -= (dx/d)*(1.8-d)*3.5; az -= (dz/d)*(1.8-d)*3.5; }
+                    else if (d < 5.0) { ax += (dx/d)*0.45; az += (dz/d)*0.45; }
+                }
+                if (nearest && nDist < 4.5) {
+                    const push = (4.5 - nDist) * 2.4;
+                    ax += ((pos.x - nearest.pos.x)/(nDist||0.1))*push;
+                    az += ((pos.z - nearest.pos.z)/(nDist||0.1))*push;
+                }
+                const dc = Math.hypot(pos.x, pos.z);
+                if (dc > ARENA_RADIUS - 2.5) { ax -= (pos.x/dc)*4.0; az -= (pos.z/dc)*4.0; }
+
+                const zPred = c.brain.step(state, [ax*0.15, az*0.15]);
+                const s = c.brain.surprise; sum += s;
+
+                c.vel.x += ax * dt; c.vel.z += az * dt;
+                const spd = Math.hypot(c.vel.x, c.vel.z);
+                if (spd > 3.2) { c.vel.x = (c.vel.x/spd)*3.2; c.vel.z = (c.vel.z/spd)*3.2; }
+                pos.x += c.vel.x * dt; pos.z += c.vel.z * dt;
+                if (spd > 0.2) c.group.rotation.y = Math.atan2(c.vel.x, c.vel.z);
+
+                c.hopPhase += dt * (5.5 + s * 4.0);
+                c.body.position.y = 0.65 + Math.abs(Math.sin(c.hopPhase)) * 0.22;
+                c.body.rotation.z = Math.sin(c.hopPhase * 1.3 + c.wobbleSeed) * s * 0.35;
+
+                if (s > 0.5) tmpColor.lerpColors(colorLearning, colorSurprised, (s - 0.5) * 2);
+                else tmpColor.lerpColors(colorCalm, colorLearning, s * 2);
+                c.bodyMat.color.copy(tmpColor);
+                c.bubbleMat.color.copy(tmpColor);
+                c.bubbleMat.opacity = i === heroIndex.dodge ? 0.95 : 0.5;
+                c.lineObj.mat.color.copy(tmpColor);
+                c.lineObj.mat.opacity = i === heroIndex.dodge ? 0.95 : 0.25;
+
+                if (showDodgeBubbles) {
+                    const err = s * 1.9;
+                    const gx = nearest ? nearest.pos.x + nearest.vel.x*0.55 : pos.x + c.vel.x*0.55;
+                    const gz = nearest ? nearest.pos.z + nearest.vel.z*0.55 : pos.z + c.vel.z*0.55;
+                    tmpVec.set(
+                        gx + zPred[0]*0.25 + Math.sin(c.hopPhase*2.1+c.wobbleSeed)*err,
+                        1.45 + Math.sin(c.hopPhase)*0.12,
+                        gz + zPred[1]*0.25 + Math.cos(c.hopPhase*1.7+c.wobbleSeed)*err
+                    );
+                    c.bubble.position.lerp(tmpVec, 0.25);
+                    c.bubble.rotation.y += dt * 1.8;
+                    updateLine(c.lineObj, pos.x, 1.0, pos.z, c.bubble.position.x, c.bubble.position.y, c.bubble.position.z);
+                }
+            }
+            metrics.error = sum / dodgeCritters.length;
+            metrics.extraLabel = 'Balls'; metrics.extraValue = String(dodgeBalls.length);
+            setMeter(metrics.error, ['High', 'Learning', 'Calm']);
+        }
+
+        function updateFog(dt) {
+            targetAngle += dt * 0.9;
+            targetOrb.position.set(
+                Math.cos(targetAngle) * 3.1,
+                1.15 + Math.sin(targetAngle * 2.5) * 0.25,
+                Math.sin(targetAngle * 1.3) * 2.6
+            );
+            targetOrb.rotation.y += dt * 1.5;
+
+            for (const b of fogBalls) {
+                b.mesh.position.x += b.vel.x * dt;
+                b.mesh.position.z += b.vel.z * dt;
+                const d = Math.hypot(b.mesh.position.x, b.mesh.position.z);
+                if (d > ARENA_RADIUS - 1) {
+                    b.vel.x *= -1; b.vel.z *= -1;
+                }
+            }
+
+            let sum = 0;
+            for (let ci = 0; ci < fogCritters.length; ci++) {
+                const c = fogCritters[ci];
+                c.baseAngle += dt * 0.22;
+                c.group.position.x = Math.cos(c.baseAngle) * c.baseRadius;
+                c.group.position.z = Math.sin(c.baseAngle) * c.baseRadius;
+                c.group.lookAt(targetOrb.position.x, 0, targetOrb.position.z);
+
+                c.brain.step([Math.cos(targetAngle), Math.sin(targetAngle), fogPatch.position.x/10, fogPatch.position.z/10], [0, 0]); // clues only — no peeking at the orb
+                const s = c.brain.surprise; sum += s;
+
+                c.hopPhase += dt * 5.0;
+                c.body.position.y = 0.65 + Math.abs(Math.sin(c.hopPhase)) * 0.16;
+
+                const jitter = s * 2.4;
+                tmpVec.set(
+                    targetOrb.position.x + Math.sin(c.hopPhase + c.seed) * jitter,
+                    1.35 + Math.cos(c.hopPhase * 1.2 + c.seed) * 0.45,
+                    targetOrb.position.z + Math.cos(c.hopPhase + c.seed) * jitter
+                );
+                c.ideaBubble.position.lerp(tmpVec, 0.15);
+                c.ideaBubble.rotation.y += dt * 1.4;
+                if (s > 0.5) tmpColor.lerpColors(colorLearning, colorSurprised, (s - 0.5) * 2);
+                else tmpColor.lerpColors(colorCalm, colorLearning, s * 2);
+                c.ideaMat.color.copy(tmpColor);
+                c.ideaMat.opacity = ci === heroIndex.fog ? 0.95 : 0.55;
+                c.lineObj.mat.color.copy(tmpColor);
+                c.lineObj.mat.opacity = ci === heroIndex.fog ? 0.95 : 0.28;
+                updateLine(c.lineObj, c.group.position.x, 1.0, c.group.position.z, c.ideaBubble.position.x, c.ideaBubble.position.y, c.ideaBubble.position.z);
+            }
+            metrics.error = sum / fogCritters.length;
+            let gapSum = 0, avgX = 0, avgZ = 0;
+            for (const c of fogCritters) {
+                gapSum += Math.hypot(c.ideaBubble.position.x - targetOrb.position.x, c.ideaBubble.position.z - targetOrb.position.z);
+                avgX += c.ideaBubble.position.x; avgZ += c.ideaBubble.position.z;
+            }
+            metrics.fogGap = gapSum / fogCritters.length;
+            metrics.fogAvg.x = avgX / fogCritters.length;
+            metrics.fogAvg.z = avgZ / fogCritters.length;
+            metrics.extraLabel = 'Guess gap'; metrics.extraValue = metrics.fogGap.toFixed(1) + ' m';
+            setMeter(metrics.error, ['Foggy', 'Guessing', 'Locked']);
+        }
+
+        function updateHive(dt) {
+            crystalMesh.rotation.y += dt * 1.1;
+            crystalMesh.position.y = 2.2 + Math.sin(clock.elapsedTime * 2) * 0.15;
+
+            pulseTimer += dt;
+            if (pulseTimer > 1.7) {
+                pulseTimer = 0;
+                const pick = hiveCritters[Math.floor(Math.random() * hiveCritters.length)];
+                emitSyncPulse(pick.group.position, pick.isCyan ? 0x06b6d4 : 0xf97316);
+            }
+
+            for (let i = hivePulses.length - 1; i >= 0; i--) {
+                const p = hivePulses[i];
+                p.t += dt * 0.9;
+                p.mesh.position.x = THREE.MathUtils.lerp(p.start.x, 0, p.t);
+                p.mesh.position.z = THREE.MathUtils.lerp(p.start.z, 0, p.t);
+                p.mesh.scale.setScalar(1 + p.t * 1.4);
+                p.mat.opacity = 1 - p.t;
+                if (p.t >= 1) { groupHive.remove(p.mesh); hivePulses.splice(i, 1); }
+            }
+
+            let sum = 0;
+            for (const c of hiveCritters) {
+                const pos = c.group.position;
+                c.brain.step([pos.x/10, pos.z/10, c.vel.x/4, c.vel.z/4], [0, 0]);
+                sum += c.brain.surprise;
+
+                const targetX = c.isCyan ? -6.5 : 6.5;
+                c.vel.x += ((targetX - pos.x) * 0.3 + (Math.random() - 0.5) * 4) * dt;
+                c.vel.z += ((0 - pos.z) * 0.15 + (Math.random() - 0.5) * 4) * dt;
+                const spd = Math.hypot(c.vel.x, c.vel.z);
+                if (spd > 2.6) { c.vel.x = (c.vel.x/spd)*2.6; c.vel.z = (c.vel.z/spd)*2.6; }
+                pos.x += c.vel.x * dt; pos.z += c.vel.z * dt;
+                if (spd > 0.2) c.group.rotation.y = Math.atan2(c.vel.x, c.vel.z);
+
+                c.hopPhase += dt * 5.2;
+                c.body.position.y = 0.65 + Math.abs(Math.sin(c.hopPhase)) * 0.2;
+            }
+            metrics.error = sum / hiveCritters.length;
+            metrics.extraLabel = 'Shares'; metrics.extraValue = String(metrics.pulses);
+            setMeter(metrics.error, ['Learning', 'Syncing', 'Fused']);
+        }
+
+        function updateReward(dt) {
+            cookieGoal.rotation.y += dt * 1.5;
+            let sum = 0;
+            for (const c of rewardCritters) {
+                const pos = c.group.position;
+                const dx = cookieGoal.position.x - pos.x;
+                const dz = cookieGoal.position.z - pos.z;
+
+                c.brain.step([dx/12, dz/12, c.vel.x/4, c.vel.z/4], [0, 0]);
+                const s = rlMode ? Math.min(1, c.brain.surprise + 0.35) : c.brain.surprise;
+                sum += s;
+
+                if (rlMode) {
+                    // Random bumpy trial-and-error walk
+                    c.vel.x += (Math.random() - 0.45) * 6.5 * dt;
+                    c.vel.z += (Math.random() - 0.5) * 6.5 * dt;
+                } else {
+                    // Smooth self-supervised steering around the wall toward the cookie
+                    const steerZ = (Math.abs(pos.x) < 2.4 && Math.abs(pos.z) < 5.0) ? (pos.z >= 0 ? 5.5 : -5.5) : 0;
+                    c.vel.x += (dx * 0.55) * dt;
+                    c.vel.z += (dz * 0.55 + steerZ) * dt;
+                }
+
+                // Red Zap wall bounce
+                if (Math.abs(pos.x) < 1.1 && Math.abs(pos.z) < 4.5) {
+                    c.vel.x = (pos.x >= 0 ? 2.5 : -2.5);
+                    c.zapFlash = 0.6;
+                    metrics.zaps++;
+                }
+                // Golden cookie reward
+                if (Math.hypot(dx, dz) < 1.5) {
+                    c.cookieFlash = 0.7;
+                    metrics.cookies++;
+                    pos.set(-8.0, 0, (Math.random() - 0.5) * 9);
+                }
+
+                const spd = Math.hypot(c.vel.x, c.vel.z);
+                if (spd > 3.2) { c.vel.x = (c.vel.x/spd)*3.2; c.vel.z = (c.vel.z/spd)*3.2; }
+                pos.x += c.vel.x * dt; pos.z += c.vel.z * dt;
+                const d = Math.hypot(pos.x, pos.z);
+                if (d > ARENA_RADIUS - 1.5) { c.vel.x *= -0.8; c.vel.z *= -0.8; }
+                if (spd > 0.2) c.group.rotation.y = Math.atan2(c.vel.x, c.vel.z);
+
+                c.zapFlash = Math.max(0, c.zapFlash - dt);
+                c.cookieFlash = Math.max(0, c.cookieFlash - dt);
+
+                if (c.zapFlash > 0) c.bodyMat.color.copy(colorSurprised);
+                else if (c.cookieFlash > 0) c.bodyMat.color.copy(colorCalm);
+                else {
+                    if (s > 0.5) tmpColor.lerpColors(colorLearning, colorSurprised, (s - 0.5) * 2);
+                    else tmpColor.lerpColors(colorCalm, colorLearning, s * 2);
+                    c.bodyMat.color.copy(tmpColor);
+                }
+
+                c.hopPhase += dt * 5.2;
+                c.body.position.y = 0.65 + Math.abs(Math.sin(c.hopPhase)) * 0.2;
+
+                c.bubble.position.set(pos.x + c.vel.x * 0.6, 1.4, pos.z + c.vel.z * 0.6);
+                c.bubble.visible = !rlMode;
+                c.lineObj.line.visible = !rlMode;
+                if (!rlMode) updateLine(c.lineObj, pos.x, 1.0, pos.z, c.bubble.position.x, c.bubble.position.y, c.bubble.position.z);
+            }
+            metrics.error = sum / rewardCritters.length;
+            metrics.extraLabel = '🍪 / ⚡'; metrics.extraValue = metrics.cookies + ' / ' + metrics.zaps;
+            setMeter(metrics.error, rlMode ? ['Slow/Zap', 'Trial', 'Cookie!'] : ['High', 'Learning', 'Smooth']);
+        }
+
+        function updateCollapse(dt) {
+            const t = clock.elapsedTime;
+            colTarget.position.set(Math.cos(t * 0.9) * 3.8, 1.5 + Math.sin(t * 1.8) * 0.3, Math.sin(t * 0.9) * 3.8);
+            colTarget.rotation.y += dt * 1.3;
+            colTarget.rotation.x += dt * 0.6;
+            lazyDot.visible = !emaShieldOn;
+
+            let sum = 0;
+            for (const c of collapseCritters) {
+                c.angle += dt * (emaShieldOn ? 0.3 : 0.08);
+                c.group.position.x = Math.cos(c.angle) * 6.5;
+                c.group.position.z = Math.sin(c.angle) * 6.5;
+                c.group.lookAt(emaShieldOn ? colTarget.position.x : 0, 0, emaShieldOn ? colTarget.position.z : 0);
+
+                c.brain.step([(colTarget.position.x - c.group.position.x)/10, (colTarget.position.z - c.group.position.z)/10, Math.cos(t), Math.sin(t)], [0, 0], !emaShieldOn);
+                sum += c.brain.surprise;
+
+                if (!emaShieldOn) {
+                    c.bodyMat.color.lerp(colorGrey, 0.08);
+                    c.bubbleMat.color.lerp(colorGrey, 0.08);
+                    c.lineObj.mat.color.lerp(colorGrey, 0.08);
+                    c.bubble.position.lerp(new THREE.Vector3(0, 1.4, 0), 0.1);
+                } else {
+                    c.bodyMat.color.lerp(colorCalm, 0.08);
+                    c.bubbleMat.color.lerp(new THREE.Color(0x8b5cf6), 0.08);
+                    c.lineObj.mat.color.lerp(new THREE.Color(0x8b5cf6), 0.08);
+                    c.bubble.position.lerp(new THREE.Vector3(
+                        colTarget.position.x + Math.cos(c.seed + t) * 0.7,
+                        1.5 + Math.sin(c.seed + t * 1.5) * 0.4,
+                        colTarget.position.z + Math.sin(c.seed + t) * 0.7
+                    ), 0.14);
+                }
+                c.bubble.rotation.y += dt * 1.2;
+                updateLine(c.lineObj, c.group.position.x, 1.0, c.group.position.z, c.bubble.position.x, c.bubble.position.y, c.bubble.position.z);
+
+                c.hopPhase += dt * (emaShieldOn ? 5.2 : 2.0);
+                c.body.position.y = 0.65 + Math.abs(Math.sin(c.hopPhase)) * (emaShieldOn ? 0.2 : 0.05);
+            }
+            metrics.error = emaShieldOn ? sum / collapseCritters.length : 0.08;
+            let cx = 0, cz = 0;
+            for (const c of collapseCritters) { cx += c.bubble.position.x; cz += c.bubble.position.z; }
+            cx /= collapseCritters.length; cz /= collapseCritters.length;
+            let spreadSum = 0;
+            for (const c of collapseCritters) spreadSum += Math.hypot(c.bubble.position.x - cx, c.bubble.position.z - cz);
+            metrics.spread = spreadSum / collapseCritters.length;
+            metrics.extraLabel = 'Guess spread'; metrics.extraValue = metrics.spread.toFixed(2);
+            setMeter(metrics.error, emaShieldOn ? ['High', 'Learning', 'Healthy'] : ['Zero', 'Zero', 'Collapsed!']);
+        }
+
+        // --- Live values panel, narrator, hero ring, fog average-guess marker ---
+        const valError = document.getElementById('val-error');
+        const valErrorStart = document.getElementById('val-error-start');
+        const valAccuracy = document.getElementById('val-accuracy');
+        const valExtraLabel = document.getElementById('val-extra-label');
+        const valExtra = document.getElementById('val-extra');
+        const valSamples = document.getElementById('val-samples');
+        const narratorEl = document.getElementById('narrator');
+        const heroLabel = document.getElementById('hero-label');
+        const fogLabel = document.getElementById('fog-label');
+        const spark = document.getElementById('sparkline');
+        const sparkCtx = spark.getContext('2d');
+
+        const heroRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.62, 0.8, 32),
+            new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+        );
+        heroRing.rotation.x = -Math.PI / 2;
+        heroRing.position.y = 0.04;
+        scene.add(heroRing);
+
+        const fogAvgRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.5, 0.68, 32),
+            new THREE.MeshBasicMaterial({ color: 0x0ea5e9, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+        );
+        fogAvgRing.rotation.x = -Math.PI / 2;
+        fogAvgRing.position.y = 0.05;
+        groupFog.add(fogAvgRing);
+        const fogGapLine = makePredictionLine(groupFog, 0x0ea5e9);
+
+        function crittersOf(sim) {
+            return { dodge: dodgeCritters, fog: fogCritters, hive: hiveCritters, reward: rewardCritters, collapse: collapseCritters }[sim];
+        }
+        function heroCritter() {
+            const arr = crittersOf(activeSim);
+            return arr[Math.min(heroIndex[activeSim], arr.length - 1)];
+        }
+        const projVec = new THREE.Vector3();
+        function placeLabel(el, x, y, z, text) {
+            projVec.set(x, y, z).project(camera);
+            if (projVec.z > 1) { el.style.display = 'none'; return; }
+            el.style.display = 'block';
+            el.style.left = ((projVec.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+            el.style.top = ((-projVec.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+            if (text) el.textContent = text;
+        }
+        function updateOverlays() {
+            const hero = heroCritter();
+            if (hero) {
+                const hp = hero.group.position;
+                heroRing.position.x = hp.x; heroRing.position.z = hp.z;
+                placeLabel(heroLabel, hp.x, 1.9, hp.z, '★ follow this one');
+            }
+            if (activeSim === 'fog') {
+                fogAvgRing.position.x = metrics.fogAvg.x;
+                fogAvgRing.position.z = metrics.fogAvg.z;
+                updateLine(fogGapLine, metrics.fogAvg.x, 0.4, metrics.fogAvg.z,
+                    targetOrb.position.x, targetOrb.position.y, targetOrb.position.z);
+                fogGapLine.line.visible = fogRevealed;
+                placeLabel(fogLabel, metrics.fogAvg.x, 0.7, metrics.fogAvg.z,
+                    metrics.fogGap !== null ? `average guess · ${metrics.fogGap.toFixed(1)} m off` : 'average guess');
+            } else {
+                fogLabel.style.display = 'none';
+            }
+        }
+
+        function drawSparkline() {
+            const w = spark.width, h = spark.height;
+            sparkCtx.clearRect(0, 0, w, h);
+            sparkCtx.strokeStyle = '#e2e8f0'; sparkCtx.lineWidth = 2;
+            sparkCtx.beginPath(); sparkCtx.moveTo(0, h * 0.5); sparkCtx.lineTo(w, h * 0.5); sparkCtx.stroke();
+            const hist = metrics.history;
+            if (hist.length < 2) return;
+            sparkCtx.strokeStyle = '#0ea5e9'; sparkCtx.lineWidth = 5; sparkCtx.lineJoin = 'round';
+            sparkCtx.beginPath();
+            hist.forEach((v, i) => {
+                const x = (i / (hist.length - 1)) * (w - 16) + 8;
+                const y = h - 10 - Math.max(0, Math.min(1, v)) * (h - 20);
+                if (i === 0) sparkCtx.moveTo(x, y); else sparkCtx.lineTo(x, y);
+            });
+            sparkCtx.stroke();
+            const last = hist[hist.length - 1];
+            sparkCtx.fillStyle = '#f43f5e';
+            sparkCtx.beginPath();
+            sparkCtx.arc(w - 8, h - 10 - Math.max(0, Math.min(1, last)) * (h - 20), 7, 0, Math.PI * 2);
+            sparkCtx.fill();
+        }
+
+        function narratorText() {
+            const err = metrics.error.toFixed(2);
+            const trend = (metrics.startError !== null && metrics.history.length > 12)
+                ? (metrics.error < metrics.startError - 0.08 ? ' — and it is going down, so they are learning 📉'
+                   : metrics.error > metrics.startError + 0.08 ? ' — it jumped up, something new surprised them!'
+                   : ' — holding steady for now')
+                : '';
+            if (activeSim === 'dodge') return `Critters guess where each ball goes next (◇ bubbles). Average surprise is ${err}${trend}.`;
+            if (activeSim === 'fog') return `The orb is hidden in the fog. Bubbles are guesses; the average guess is ${metrics.fogGap !== null ? metrics.fogGap.toFixed(1) : '–'} m from the truth${fogRevealed ? ' (revealed!)' : ' — press Reveal to check'}.`;
+            if (activeSim === 'hive') return `Two teams share patterns through the crystal — ${metrics.pulses} shares so far. Average surprise is ${err}${trend}.`;
+            if (activeSim === 'reward') return rlMode
+                ? `Cookie mode: they only learn from 🍪 ${metrics.cookies} cookies and ⚡ ${metrics.zaps} zaps. Slow and bumpy.`
+                : `Curiosity mode: they learn every step from surprise (${err}), no cookies needed. 🍪 ${metrics.cookies} reached, ⚡ ${metrics.zaps} zaps.`;
+            return emaShieldOn
+                ? `Shield ON: guesses stay spread out (spread ${metrics.spread !== null ? metrics.spread.toFixed(2) : '–'}) and honest. Surprise is ${err}.`
+                : `Shield OFF: error looks like a perfect ${err}, but guess spread crashed to ${metrics.spread !== null ? metrics.spread.toFixed(2) : '–'} — they are cheating, not learning!`;
+        }
+
+        let hudTimer = 0, narratorTimer = 0;
+        function updateLearnHUD(dt) {
+            hudTimer += dt; narratorTimer += dt;
+            if (hudTimer < 0.25) return;
+            hudTimer = 0;
+            if (metrics.startError === null && metrics.samples > 200) metrics.startError = metrics.error;
+            metrics.history.push(metrics.error);
+            if (metrics.history.length > 160) metrics.history.shift();
+            valError.textContent = metrics.error.toFixed(2);
+            valErrorStart.textContent = metrics.startError !== null ? `started ${metrics.startError.toFixed(2)}` : 'measuring…';
+            const acc = activeSim === 'fog' && metrics.fogGap !== null
+                ? Math.max(0, 1 - metrics.fogGap / 4)
+                : Math.max(0, 1 - metrics.error);
+            valAccuracy.textContent = Math.round(acc * 100) + '%';
+            valExtraLabel.textContent = metrics.extraLabel;
+            valExtra.textContent = metrics.extraValue;
+            valSamples.textContent = metrics.samples.toLocaleString() + ' updates';
+            drawSparkline();
+            if (narratorTimer > 3) { narratorTimer = 0; narratorEl.textContent = narratorText(); }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const frameDt = clock.getDelta();
+            const rawDt = Math.min(frameDt, 0.05);
+            if (isPlaying) {
+                const steps = simSpeed >= 2.5 ? 2 : 1;
+                const stepDt = (rawDt * simSpeed) / steps;
+                for (let s = 0; s < steps; s++) {
+                    if (activeSim === 'dodge') updateDodge(stepDt);
+                    else if (activeSim === 'fog') updateFog(stepDt);
+                    else if (activeSim === 'hive') updateHive(stepDt);
+                    else if (activeSim === 'reward') updateReward(stepDt);
+                    else updateCollapse(stepDt);
+                }
+            }
+            if (isPlaying) {
+                metrics.samples += { dodge: 12, fog: 7, hive: 12, reward: 10, collapse: 10 }[activeSim];
+                updateLearnHUD(Math.min(frameDt, 0.5));
+            }
+            updateOverlays();
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () { animate(); };
+    </script>
+</body>
+</html>
